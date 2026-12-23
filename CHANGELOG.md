@@ -4,4 +4,4 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
-- Project started from project-kit.
+- First version: the Voice lines and Solid bar looks, with settings for place, size, colors, words and movement.

@@ -2,7 +2,7 @@
 
 For AI coding agents (Claude Code, Codex, Cursor, Copilot). The same rules apply to people.
 
-TODO(kickoff): one sentence on what kiosk-satellite-voice-bar is.
+A Kiosk Satellite plugin that draws a large, configurable activity bar while the voice assistant listens, thinks and answers.
 
 ## Before any code
 
@@ -21,11 +21,19 @@ in a commit of their own.
 
 ## Commands (profile: other)
 
-TODO(kickoff): how to build, check and test this project, in one block of commands.
+```bash
+export JAVA_HOME=~/.local/opt/jdk-21 ANDROID_HOME=~/Android/Sdk PATH=~/.local/opt/jdk-21/bin:$PATH
+python3 tools/test.py    # manifest and code agree, then the plugin against a pretend host
+python3 tools/build.py   # dist/voice-bar-<version>.zip
+python3 tools/make_icon.py   # only after changing the icon; needs Pillow
+```
 
 ## Project rules
 
-TODO(kickoff): boundaries specific to this project: what it must never touch, sibling repositories, live systems.
+- `sdk/`, `tools/build.py`, `tools/android_sdk.py`, `tools/plugin_manifest.py`, `tools/plugin_assets.py` and the workflow come from the plugin template. Update them from there.
+- An exception while drawing crashes the whole kiosk app. Keep `onDraw` free of anything that can throw, and call SDK methods newer than `minAppVersion` inside a `LinkageError` guard.
+- A change during a turn redraws the view. Only a change of place, look or backdrop makes a new overlay, because the host limits how often a plugin may show one.
+- A new look follows the steps under Architecture in [docs/spec.md](docs/spec.md) and is added to the test.
 
 <!-- kit:shared:begin (from project-kit; change it there, not here) -->
 ## Working rules

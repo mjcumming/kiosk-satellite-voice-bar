@@ -1,0 +1,257 @@
+// SPDX-License-Identifier: MIT
+package io.github.mjcumming.voicebar;
+
+import android.content.Context;
+import android.view.View;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import me.jxl.kiosk.plugins.KioskPlugin;
+import me.jxl.kiosk.plugins.KsTheme;
+import me.jxl.kiosk.plugins.OverlayFactory;
+import me.jxl.kiosk.plugins.OverlaySpec;
+import me.jxl.kiosk.plugins.PluginHost;
+
+/**
+ * Follows the voice turn and decides when the bar shows and where. {@link BarView} draws it.
+ * Until its skin is picked it follows only that choice, so it costs nothing while another skin draws.
+ */
+public final class VoiceBar implements KioskPlugin {
+    static final String KEY = "voice_bar";
+    static final String[] TURN = {"voice.overlay", "voice.state", "voice.level", "voice.text", "voice.appearance"};
+    /** The backdrop when Kiosk Satellite's Background is on Skin default, and for Dim the screen. */
+    static final float DIM = 0.6f;
+
+    private PluginHost host;
+    private int session;
+    private Options options = new Options(Collections.<String, Object>emptyMap());
+    private boolean selected, selectedHeard, following, appearanceHeard, stateHeard, overlayHeard, textHeard;
+    private String overlay = "hidden";
+    /** What the overlay on screen was made from, or null while none shows. */
+    private String drawn;
+    /** The view on screen. Set on the main thread. */
+    private volatile BarView view;
+    /** What the view draws. Replaced as a whole, so the main thread never sees half a change. */
+    private volatile Turn turn = new Turn();
+    private volatile float level;
+
+    /** The turn as the view needs it. */
+    static final class Turn implements Cloneable {
+        String state = "idle", command = "", answer = "", tool = "", theme = "auto";
+        Float background;
+        float textScale = 1;
+        boolean reactive = true;
+
+        Turn copy() {
+            try {
+                return (Turn) clone();
+            } catch (CloneNotSupportedException impossible) {
+                throw new AssertionError(impossible);
+            }
+        }
+
+        boolean thinking() { return "processing".equals(state); }
+
+        String word(Options o) {
+            if (!o.stateWord || !command.isEmpty() || !answer.isEmpty() || !tool.isEmpty()) return "";
+            // The state is idle during Preview and while an answer lingers.
+            return thinking() ? o.thinking : "responding".equals(state) ? o.answering : o.listening;
+        }
+    }
+
+    @Override public synchronized void start(PluginHost host, Map<String, Object> settings) {
+        this.host = host;
+        final int current = ++session;
+        options = new Options(settings);
+        host.subscribe("voice.skin");
+        read("getVoiceState", current, data -> {
+            if (!selectedHeard) selected = Boolean.TRUE.equals(data.get("skinSelected"));
+            if (!overlayHeard) overlay = String.valueOf(data.get("overlay"));
+            if (!stateHeard) state(data);
+            follow();
+            update(false);
+        });
+    }
+
+    @Override public synchronized void configure(Map<String, Object> settings) {
+        options = new Options(settings);
+        update(true);
+    }
+
+    @Override public void execute(String command, Map<String, Object> arguments) {}
+
+    @Override public synchronized void onEvent(String event, Map<String, Object> payload) {
+        if (host == null) return;
+        switch (event) {
+            case "ks.voice.level":
+                Object value = payload.get("level");
+                level = value instanceof Number ? ((Number) value).floatValue() : 0;
+                redraw(false);
+                return;
+            case "ks.voice.skin":
+                selectedHeard = true;
+                selected = Boolean.TRUE.equals(payload.get("selected"));
+                follow();
+                break;
+            case "ks.voice.overlay":
+                overlayHeard = true;
+                overlay = String.valueOf(payload.get("overlay"));
+                break;
+            case "ks.voice.state":
+                stateHeard = true;
+                state(payload);
+                redraw(true);
+                return;
+            case "ks.voice.text":
+                textHeard = true;
+                words(payload);
+                redraw(true);
+                return;
+            case "ks.voice.appearance":
+                appearanceHeard = true;
+                appearance(payload);
+                redraw(true);
+                break;
+            default:
+                return;
+        }
+        update(false);
+    }
+
+    @Override public synchronized void stop() {
+        host = null;
+        session++;
+        selected = selectedHeard = following = appearanceHeard = stateHeard = overlayHeard = textHeard = false;
+        overlay = "hidden";
+        drawn = null;
+        level = 0;
+        turn = new Turn();
+    }
+
+    private interface Reader { void read(Map<?, ?> data); }
+
+    private void read(String command, final int current, final Reader reader) {
+        host.executeCommand(command, Collections.<String, Object>emptyMap(), (ok, data, error) -> {
+            synchronized (VoiceBar.this) {
+                if (current == session && host != null && ok && data instanceof Map) reader.read((Map<?, ?>) data);
+            }
+        });
+    }
+
+    private void follow() {
+        if (selected == following) return;
+        following = selected;
+        for (String event : TURN) {
+            if (following) host.subscribe(event);
+            else host.unsubscribe(event);
+        }
+        if (!following) {
+            appearanceHeard = textHeard = false;
+            return;
+        }
+        read("getVoiceAppearance", session, data -> {
+            if (appearanceHeard) return;
+            appearance(data);
+            redraw(true);
+            update(false);
+        });
+        read("getVoiceText", session, data -> {
+            if (textHeard) return;
+            words(data);
+            redraw(true);
+        });
+    }
+
+    private void state(Map<?, ?> from) {
+        Turn next = turn.copy();
+        next.state = String.valueOf(from.get("state"));
+        turn = next;
+    }
+
+    private void words(Map<?, ?> from) {
+        Turn next = turn.copy();
+        next.command = from.get("command") instanceof String ? (String) from.get("command") : "";
+        next.answer = from.get("answer") instanceof String ? (String) from.get("answer") : "";
+        Object tools = from.get("tools");
+        List<?> lines = tools instanceof List ? (List<?>) tools : Collections.emptyList();
+        next.tool = lines.isEmpty() ? "" : String.valueOf(lines.get(lines.size() - 1));
+        turn = next;
+    }
+
+    private void appearance(Map<?, ?> from) {
+        Turn next = turn.copy();
+        next.theme = from.get("theme") instanceof String ? (String) from.get("theme") : "auto";
+        next.background = from.get("background") instanceof Number ? ((Number) from.get("background")).floatValue() : null;
+        next.textScale = from.get("textScale") instanceof Number ? ((Number) from.get("textScale")).floatValue() : 1;
+        next.reactive = !Boolean.FALSE.equals(from.get("reactive"));
+        turn = next;
+    }
+
+    private void redraw(boolean words) {
+        BarView now = view;
+        if (now == null) return;
+        if (words) now.post(now::refresh);
+        else now.postInvalidate();
+    }
+
+    /** How dark the screen behind the bar gets, from 0 to 1. */
+    private float backdrop() {
+        if ("full".equals(overlay)) return turn.background != null ? turn.background : DIM;
+        return "Dim the screen".equals(options.behind) ? DIM : 0;
+    }
+
+    /** Shows, replaces or hides the overlay so it matches what is wanted. */
+    private void update(boolean rebuild) {
+        if (host == null) return;
+        boolean show = selected && ("full".equals(overlay) || "docked".equals(overlay));
+        if (!show) {
+            if (drawn != null) host.hideOverlay(KEY);
+            drawn = null;
+            level = 0;
+            return;
+        }
+        float dim = backdrop();
+        String want = overlay + " " + dim;
+        if (want.equals(drawn) && !rebuild) return;
+        boolean fresh = drawn == null;
+        drawn = want;
+        host.showOverlay(KEY, spec(options, "full".equals(overlay), dim, fresh), new Factory(options, dim));
+    }
+
+    static OverlaySpec spec(Options o, boolean full, float dim, boolean fresh) {
+        OverlaySpec spec;
+        if (full || dim > 0) {
+            spec = OverlaySpec.fullScreen();
+            try {
+                spec.opaque(dim >= 1);
+            } catch (LinkageError olderHost) {
+                // Kiosk Satellite 2026.12.26 and earlier draw the dashboard under the bar.
+            }
+        } else if ("Top".equals(o.position)) {
+            spec = OverlaySpec.at(OverlaySpec.TOP).inset(0, o.edge, 0, 0);
+        } else if ("Bottom".equals(o.position)) {
+            spec = OverlaySpec.at(OverlaySpec.BOTTOM).inset(0, 0, 0, o.edge);
+        } else {
+            spec = OverlaySpec.at(OverlaySpec.CENTER);
+        }
+        return spec.onTop(true).touchable(false).closeOnBack(false)
+                .enter(fresh ? OverlaySpec.FADE : OverlaySpec.NONE).exit(OverlaySpec.FADE).transitionDuration(150);
+    }
+
+    private final class Factory implements OverlayFactory {
+        private final Options made;
+        private final float dim;
+
+        Factory(Options made, float dim) { this.made = made; this.dim = dim; }
+
+        @Override public View create(Context context, KsTheme theme) {
+            BarView next = new BarView(context, theme, made, dim, () -> turn, () -> level);
+            view = next;
+            return next;
+        }
+
+        @Override public void onThemeChanged(View shown, KsTheme theme) { ((BarView) shown).retheme(theme); }
+
+        @Override public void onDestroy(View gone) { if (view == gone) view = null; }
+    }
+}

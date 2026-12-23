@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "apiVersion": 1,
+  "id": "voice-bar",
+  "name": "Voice Bar",
+  "version": "0.1.0",
+  "description": "A voice skin that shows clearly, from across the room, that the kiosk is listening, thinking or answering. Moving voice lines or a solid bar, with your choice of place, size, colors and background.",
+  "author": "Michael Cumming",
+  "license": "MIT",
+  "minAndroidSdk": 24,
+  "minAppVersion": "2026.12.1",
+  "entryClass": "io.github.mjcumming.voicebar.VoiceBar",
+  "capabilities": ["overlay", "host.read", "voice.skin", "voice.text"],
+  "settings": [
+    {"key": "style", "type": "select", "title": "Style", "group": "Look", "options": ["Voice lines", "Solid bar"], "default": "Voice lines"},
+    {"key": "behind", "type": "select", "title": "Behind the bar", "group": "Look", "options": ["Card", "Dim the screen", "Nothing"], "default": "Card"},
+    {"key": "stateWord", "type": "boolean", "title": "Show the state in words", "group": "Look", "description": "Shows under the bar until there is conversation text to show.", "default": true},
+    {"key": "listening", "type": "string", "title": "Word while listening", "group": "Look", "default": "Listening", "visibleWhen": {"key": "stateWord", "equals": true}},
+    {"key": "thinking", "type": "string", "title": "Word while thinking", "group": "Look", "default": "Thinking", "visibleWhen": {"key": "stateWord", "equals": true}},
+    {"key": "answering", "type": "string", "title": "Word while answering", "group": "Look", "default": "Answering", "visibleWhen": {"key": "stateWord", "equals": true}},
+    {"key": "speed", "type": "select", "title": "Movement", "group": "Look", "description": "Still draws no movement of its own. Reactive activity bar, under Voice Satellite, decides whether the bar follows the voice.", "options": ["Normal", "Slow", "Still"], "default": "Normal"},
+    {"key": "position", "type": "select", "title": "Position", "group": "Place and size", "options": ["Middle", "Top", "Bottom"], "default": "Middle"},
+    {"key": "edge", "type": "number", "title": "Distance from the edge", "group": "Place and size", "min": 0, "max": 400, "step": 4, "default": 48, "visibleWhen": {"key": "position", "notEquals": "Middle"}},
+    {"key": "width", "type": "number", "title": "Width, percent of the screen", "group": "Place and size", "min": 20, "max": 100, "step": 5, "default": 50},
+    {"key": "thickness", "type": "number", "title": "Height of the bar", "group": "Place and size", "min": 6, "max": 160, "step": 2, "default": 72},
+    {"key": "colors", "type": "select", "title": "Colors", "group": "Colors", "description": "Kiosk theme follows Kiosk Satellite's light or dark theme. It can't follow a dashboard skin. Pick My colors to match one.", "options": ["Kiosk theme", "Kiosk Satellite's four", "My colors"], "default": "Kiosk theme"},
+    {"key": "bar", "type": "list", "title": "Bar colors", "group": "Colors", "description": "From left to right, blended into each other.", "addTitle": "Add color", "minItems": 1, "maxItems": 6, "row": {"title": "color"}, "default": [{"color": "#4FC3F7"}, {"color": "#C3B4FF"}], "fields": [{"key": "color", "type": "color", "title": "Color", "default": "#4FC3F7"}], "visibleWhen": {"key": "colors", "equals": "My colors"}},
+    {"key": "card", "type": "color", "title": "Card", "group": "Colors", "default": "#1A2133", "visibleWhen": {"key": "colors", "equals": "My colors"}},
+    {"key": "text", "type": "color", "title": "Text", "group": "Colors", "default": "#F5F0E6", "visibleWhen": {"key": "colors", "equals": "My colors"}}
+  ],
+  "commands": []
+}
