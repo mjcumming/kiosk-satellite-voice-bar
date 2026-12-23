@@ -4,12 +4,15 @@ package io.github.mjcumming.voicebar;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /** The plugin's settings, read once and never changed. Anything missing or odd falls back to its default. */
 final class Options {
     /** Kiosk Satellite's own bar colors. */
     static final int[] ORIGINAL = {0xFF18BCF2, 0xFFF2B705, 0xFF3FBF5F, 0xFFE8604C};
+
+    static final String WEATHER_WORDS = "weather, forecast, raining, snowing, will it rain, will it snow, going to rain, going to snow, any rain, any snow, chance of rain, chance of snow, umbrella, windy, temperature outside, cold outside, warm outside, hot outside";
 
     final String style;
     final String behind;
@@ -28,6 +31,12 @@ final class Options {
     final String colors;
     final int[] bar;
     final int card;
+    /** Shows the question above the answer. */
+    final boolean question;
+    /** A weather entity, or empty for no weather card. */
+    final String weather;
+    final List<String> weatherWords;
+    final List<String> noCardWords;
     final int text;
 
     Options(Map<String, Object> from) {
@@ -45,6 +54,11 @@ final class Options {
         thickness = number(from, "thickness", 72, 6, 160);
         colors = text(from, "colors", "Kiosk theme");
         bar = rows(from.get("bar"));
+        question = !Boolean.FALSE.equals(from.get("question"));
+        String entity = text(from, "weather", "");
+        weather = entity.startsWith("weather.") ? entity : "";
+        weatherWords = phrases(text(from, "weatherWords", WEATHER_WORDS));
+        noCardWords = phrases(text(from, "noCardWords", ""));
         card = color(from.get("card"), 0xFF1A2133);
         text = color(from.get("text"), 0xFFF5F0E6);
     }
@@ -79,6 +93,12 @@ final class Options {
         int[] list = new int[found.size()];
         for (int i = 0; i < list.length; i++) list[i] = found.get(i);
         return list;
+    }
+
+    static List<String> phrases(String list) {
+        List<String> found = new ArrayList<>();
+        for (String phrase : list.toLowerCase(Locale.ROOT).split(",")) if (!phrase.trim().isEmpty()) found.add(phrase.trim());
+        return found;
     }
 
     private static String text(Map<String, Object> from, String key, String otherwise) {

@@ -2,9 +2,12 @@
 package io.github.mjcumming.voicebar;
 
 import android.content.Context;
+import android.text.format.DateFormat;
 import android.view.View;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import me.jxl.kiosk.plugins.KioskPlugin;
 import me.jxl.kiosk.plugins.KsTheme;
@@ -34,13 +37,18 @@ public final class VoiceBar implements KioskPlugin {
     /** What the view draws. Replaced as a whole, so the main thread never sees half a change. */
     private volatile Turn turn = new Turn();
     private volatile float level;
+    /** Counts questions, so a forecast that arrives after the next one is dropped. */
+    private int asking;
+    /** Whether the kiosk shows 24-hour time. Read when a view is made. */
+    private volatile boolean clock24;
 
     /** The turn as the view needs it. */
     static final class Turn implements Cloneable {
-        String state = "idle", command = "", answer = "", tool = "", theme = "auto";
+        String state = "idle", command = "", answer = "", theme = "auto";
         Float background;
         float textScale = 1;
         boolean reactive = true;
+        Weather weather;
 
         Turn copy() {
             try {
@@ -53,7 +61,7 @@ public final class VoiceBar implements KioskPlugin {
         boolean thinking() { return "processing".equals(state); }
 
         String word(Options o) {
-            if (!o.stateWord || !command.isEmpty() || !answer.isEmpty() || !tool.isEmpty()) return "";
+            if (!o.stateWord || !answer.isEmpty()) return "";
             // The state is idle during Preview and while an answer lingers.
             return thinking() ? o.thinking : "responding".equals(state) ? o.answering : o.listening;
         }
@@ -121,12 +129,16 @@ public final class VoiceBar implements KioskPlugin {
     @Override public synchronized void stop() {
         host = null;
         session++;
+        asking++;
         selected = selectedHeard = following = appearanceHeard = stateHeard = overlayHeard = textHeard = false;
         overlay = "hidden";
         drawn = null;
         level = 0;
         turn = new Turn();
     }
+
+    /** For the tests. */
+    Turn turn() { return turn; }
 
     private interface Reader { void read(Map<?, ?> data); }
 
@@ -172,10 +184,63 @@ public final class VoiceBar implements KioskPlugin {
         Turn next = turn.copy();
         next.command = from.get("command") instanceof String ? (String) from.get("command") : "";
         next.answer = from.get("answer") instanceof String ? (String) from.get("answer") : "";
-        Object tools = from.get("tools");
-        List<?> lines = tools instanceof List ? (List<?>) tools : Collections.emptyList();
-        next.tool = lines.isEmpty() ? "" : String.valueOf(lines.get(lines.size() - 1));
+        boolean asked = !next.command.equals(turn.command);
+        if (asked) next.weather = null;
         turn = next;
+        if (asked) askWeather(next.command);
+    }
+
+    /** Fetches the forecast as soon as the question is known, so the card is ready with the answer. */
+    private void askWeather(final String question) {
+        final int current = ++asking;
+        final String entity = options.weather;
+        if (entity.isEmpty() || !Weather.asked(question, options.weatherWords, options.noCardWords)) return;
+        host.executeCommand("getHaEntityState", Collections.<String, Object>singletonMap("entityId", entity), (ok, data, error) -> {
+            synchronized (VoiceBar.this) {
+                if (current != asking || host == null || !ok || !(data instanceof Map)) return;
+                final Map<?, ?> state = (Map<?, ?>) data;
+                forecast(entity, "daily", current, daily -> {
+                    show(state, daily, Collections.emptyList(), question);
+                    if (!Weather.days(question)) forecast(entity, "hourly", current, hourly -> show(state, daily, hourly, question));
+                });
+            }
+        });
+    }
+
+    private interface Forecast { void read(List<?> rows); }
+
+    private void forecast(String entity, String type, final int current, final Forecast reader) {
+        Map<String, Object> message = new HashMap<>();
+        message.put("type", "call_service");
+        message.put("domain", "weather");
+        message.put("service", "get_forecasts");
+        message.put("service_data", Collections.singletonMap("type", type));
+        message.put("target", Collections.singletonMap("entity_id", entity));
+        message.put("return_response", true);
+        try {
+            host.haCall(message, (ok, data, error) -> {
+                synchronized (VoiceBar.this) {
+                    if (current != asking || host == null) return;
+                    if (!ok) host.log("No " + type + " forecast: " + error);
+                    reader.read(rows(ok ? data : null, entity));
+                }
+            });
+        } catch (UnsupportedOperationException | LinkageError olderHost) {
+            reader.read(Collections.emptyList());
+        }
+    }
+
+    /** The rows in a get_forecasts result: {response: {entity: {forecast: [...]}}}. */
+    static List<?> rows(Object data, String entity) {
+        for (String key : new String[] {"response", entity, "forecast"}) data = data instanceof Map ? ((Map<?, ?>) data).get(key) : null;
+        return data instanceof List ? (List<?>) data : Collections.emptyList();
+    }
+
+    private void show(Map<?, ?> state, List<?> daily, List<?> hourly, String question) {
+        Turn next = turn.copy();
+        next.weather = Weather.of(state, daily, hourly, Weather.days(question), clock24, Locale.getDefault(), System.currentTimeMillis());
+        turn = next;
+        redraw(true);
     }
 
     private void appearance(Map<?, ?> from) {
@@ -247,6 +312,7 @@ public final class VoiceBar implements KioskPlugin {
         @Override public View create(Context context, KsTheme theme) {
             BarView next = new BarView(context, theme, made, dim, () -> turn, () -> level);
             view = next;
+            clock24 = DateFormat.is24HourFormat(context);
             return next;
         }
 

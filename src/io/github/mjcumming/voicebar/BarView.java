@@ -5,12 +5,14 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.SystemClock;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import me.jxl.kiosk.plugins.KsTheme;
@@ -26,6 +28,9 @@ final class BarView extends FrameLayout {
     private final LinearLayout column;
     private final Bar bar;
     private final TextView word, said, answer;
+    private final LinearLayout weather;
+    private final int width;
+    private Weather drawnWeather;
     private KsTheme theme;
 
     BarView(Context context, KsTheme theme, Options options, float dim, Source<VoiceBar.Turn> turn, Source<Float> level) {
@@ -39,7 +44,7 @@ final class BarView extends FrameLayout {
         boolean card = "Card".equals(options.behind);
         int side = theme.px(card ? 28 : 0);
         // A narrow setting on a small screen still leaves room for the words.
-        int width = Math.min(screen - 2 * side, Math.max(Math.round(screen * options.width) - 2 * side, theme.px(160)));
+        width = Math.min(screen - 2 * side, Math.max(Math.round(screen * options.width) - 2 * side, theme.px(160)));
 
         column = new LinearLayout(context);
         column.setOrientation(LinearLayout.VERTICAL);
@@ -50,6 +55,12 @@ final class BarView extends FrameLayout {
         word = line(1, width, 12);
         said = line(2, width, 12);
         answer = line("Middle".equals(options.position) ? 8 : 4, width, 6);
+
+        weather = new LinearLayout(context);
+        weather.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams under = new LinearLayout.LayoutParams(width, LinearLayout.LayoutParams.WRAP_CONTENT);
+        under.topMargin = theme.px(14);
+        column.addView(weather, under);
 
         boolean top = "Top".equals(options.position), bottom = "Bottom".equals(options.position), fills = dim > 0;
         LayoutParams place = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT,
@@ -73,6 +84,7 @@ final class BarView extends FrameLayout {
 
     void retheme(KsTheme next) {
         theme = next;
+        drawnWeather = null;
         refresh();
     }
 
@@ -92,11 +104,76 @@ final class BarView extends FrameLayout {
             column.setBackground(card);
         }
         show(word, now.word(options), 22 * now.textScale, 600, ink);
-        show(said, now.command, 18 * now.textScale, 400, ink & 0xFFFFFF | 0xBF000000);
-        show(answer, now.answer.isEmpty() ? now.tool : now.answer, 24 * now.textScale, 500, ink);
+        // The question stays off until its answer is there, so the state word keeps its place.
+        show(said, options.question && !now.answer.isEmpty() ? now.command : "", 18 * now.textScale, 400, ink & 0xFFFFFF | 0xBF000000);
+        show(answer, now.answer, size(now.answer) * now.textScale, 500, ink);
+        // With an answer to read, the bar steps back.
+        int tall = theme.px(now.answer.isEmpty() ? options.thickness : Math.max(6, options.thickness / 2f));
+        if (bar.getLayoutParams().height != tall) {
+            bar.getLayoutParams().height = tall;
+            bar.requestLayout();
+        }
+        weather(now.answer.isEmpty() ? null : now.weather, ink, now.textScale);
         bar.frame.colors = own ? options.bar : "Kiosk theme".equals(options.colors)
                 ? new int[] {theme.color("primary"), theme.color("tertiary")} : Options.ORIGINAL;
         bar.invalidate();
+    }
+
+    /** Short answers, such as the time, read from across the room. Long ones still fit. */
+    static float size(String answer) {
+        int letters = answer.length();
+        return letters <= 14 ? 56 : letters <= 45 ? 34 : letters <= 120 ? 26 : 20;
+    }
+
+    private void weather(Weather next, int ink, float scale) {
+        weather.setVisibility(next == null ? GONE : VISIBLE);
+        if (next == null || next == drawnWeather) return;
+        drawnWeather = next;
+        weather.removeAllViews();
+        int quiet = ink & 0xFFFFFF | 0xBF000000;
+        if (!next.now.isEmpty()) {
+            LinearLayout now = new LinearLayout(getContext());
+            now.setGravity(Gravity.CENTER);
+            now.addView(icon(next.icon, 56 * scale, ink));
+            now.addView(cell(next.now, 48 * scale, 600, ink, 12));
+            if (!next.range.isEmpty()) now.addView(cell(next.range, 22 * scale, 400, quiet, 18));
+            weather.addView(now, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        }
+        if (next.columns.isEmpty()) return;
+        LinearLayout row = new LinearLayout(getContext());
+        row.setPadding(0, theme.px(14), 0, 0);
+        for (Weather.Column c : next.columns) {
+            LinearLayout one = new LinearLayout(getContext());
+            one.setOrientation(LinearLayout.VERTICAL);
+            one.setGravity(Gravity.CENTER_HORIZONTAL);
+            one.addView(cell(c.label, 16 * scale, 400, quiet, 0));
+            one.addView(icon(c.icon, 32 * scale, ink));
+            one.addView(cell(c.value, (c.value.length() > 5 ? 15 : 20) * scale, 600, ink, 0));
+            if (!c.note.isEmpty()) one.addView(cell(c.note, 14 * scale, 400, quiet, 0));
+            row.addView(one, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
+        }
+        weather.addView(row, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+    }
+
+    private TextView cell(String text, float size, int weight, int color, int before) {
+        TextView view = new TextView(getContext());
+        view.setSingleLine(true);
+        show(view, text, size, weight, color);
+        LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+        place.leftMargin = theme.px(before);
+        view.setLayoutParams(place);
+        return view;
+    }
+
+    private View icon(String name, float dp, int color) {
+        ImageView view = new ImageView(getContext());
+        Drawable drawable = theme.icon(name, "onSurface");
+        if (drawable != null) {
+            drawable.setTint(color);
+            view.setImageDrawable(drawable);
+        }
+        view.setLayoutParams(new LinearLayout.LayoutParams(theme.px(dp), theme.px(dp)));
+        return view;
     }
 
     private void show(TextView view, String text, float size, int weight, int color) {

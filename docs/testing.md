@@ -25,4 +25,6 @@ On one landscape and one portrait kiosk:
 - [ ] With Reactive activity bar on, the lines grow with the voice.
 - [ ] Each look, position and choice behind the bar draws correctly.
 - [ ] With the conversation text turned on in Kiosk Satellite, a long answer fits.
+- [ ] The time shows in large text and stays as long as Kiosk Satellite is set to keep it.
+- [ ] A question about today's weather adds the hours, and one about tomorrow the days. A question about another place adds nothing.
 - [ ] Picking another skin leaves nothing of the bar on screen.

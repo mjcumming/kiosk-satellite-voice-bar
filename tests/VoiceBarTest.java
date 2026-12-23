@@ -7,6 +7,8 @@ import me.jxl.kiosk.plugins.*;
 public final class VoiceBarTest {
     static final class Host implements PluginHost {
         final Set<String> events = new HashSet<>();
+        final Map<String, CommandCallback> forecasts = new HashMap<>();
+        public void haCall(Map<String, Object> m, CommandCallback cb) { forecasts.put((String) ((Map<?, ?>) m.get("service_data")).get("type"), cb); }
         final Map<String, CommandCallback> reads = new HashMap<>();
         OverlaySpec shown;
         int shows, hides;
@@ -39,6 +41,7 @@ public final class VoiceBarTest {
         places();
         settings();
         looks();
+        weather();
         System.out.println("Voice Bar: all checks passed");
     }
 
@@ -106,6 +109,48 @@ public final class VoiceBarTest {
         assert t.word(o).equals("Answering");
         t.answer = "Yes";
         assert t.word(o).isEmpty() && new VoiceBar.Turn().word(new Options(map("stateWord", false))).isEmpty();
+    }
+
+    static void weather() {
+        List<String> words = new Options(map()).weatherWords, places = Options.phrases("Cabin, minaki");
+        for (String yes : new String[] {"So what's the weather today?", "What's the weather?", "Will it rain tomorrow?", "what's the forecast for the weekend",
+                "What's the weather in the morning?", "Is it going to snow in the next 3 hours", "Is it cold outside?"})
+            assert Weather.asked(yes, words, places) : yes;
+        for (String no : new String[] {"What time is it?", "What's the weather at the cabin?", "what's the cabin weather", "What's the weather in Chicago?",
+                "Play Purple Rain", "Turn on the outside lights", "What's the temperature in the kitchen?", ""})
+            assert !Weather.asked(no, words, places) : no;
+        assert Weather.days("What's the weather tomorrow?") && Weather.days("forecast for Friday") && Weather.days("this week");
+        assert !Weather.days("What's the weather today?") && !Weather.days("What's the weather?");
+
+        TimeZone.setDefault(TimeZone.getTimeZone("America/Chicago"));
+        long now = Weather.when("2026-12-23T15:00:00+00:00").getTime();
+        Map<String, Object> state = map("status", "available", "state", "snowy", "attributes", map("temperature", 25.4));
+        List<Object> daily = new ArrayList<>(), hourly = new ArrayList<>();
+        for (int i = 0; i < 7; i++) daily.add(map("datetime", "2026-12-" + (23 + i) + "T18:00:00+00:00", "condition", "sunny", "temperature", 29, "templow", -4.6, "precipitation_probability", 40));
+        for (int i = 0; i < 9; i++) hourly.add(map("datetime", "2026-12-23T" + (15 + i) + ":00:00+00:00", "condition", "sunny", "temperature", 20 + i));
+        Weather w = Weather.of(state, daily, hourly, false, false, Locale.US, now);
+        assert w.now.equals("25°") && w.range.equals("29° / -5°") && w.icon.equals("mdi:weather-snowy") : w.now + w.range;
+        assert w.columns.size() == 2 && w.columns.get(0).label.equals("12 PM") && w.columns.get(1).label.equals("3 PM") && w.columns.get(0).note.isEmpty();
+        w = Weather.of(state, daily, hourly, true, false, Locale.US, now);
+        assert w.now.isEmpty() && w.columns.size() == 5 && w.columns.get(0).label.equals("Wed") && w.columns.get(0).note.equals("40%") && w.columns.get(0).icon.equals("mdi:weather-sunny");
+        assert Weather.of(map("status", "unavailable"), daily, hourly, true, false, Locale.US, now) == null;
+
+        VoiceBar bar = new VoiceBar();
+        Host host = picked(bar, map("weather", "weather.home"));
+        bar.onEvent("ks.voice.text", map("command", "What time is it?", "answer", ""));
+        assert !host.reads.containsKey("getHaEntityState");
+        bar.onEvent("ks.voice.text", map("command", "What's the weather?", "answer", ""));
+        host.reads.get("getHaEntityState").onResult(true, state, null);
+        PluginHost.CommandCallback late = host.forecasts.get("daily");
+        late.onResult(true, map("response", map("weather.home", map("forecast", daily))), null);
+        assert bar.turn().weather != null && host.forecasts.containsKey("hourly");
+        bar.onEvent("ks.voice.text", map("command", "What's the weather?", "answer", "Snowy", "tools", Arrays.asList("Trigger sentence")));
+        assert bar.turn().weather != null : "the answer keeps the card";
+        bar.onEvent("ks.voice.text", map("command", "What time is it?", "answer", ""));
+        assert bar.turn().weather == null;
+        late.onResult(true, map("response", map("weather.home", map("forecast", daily))), null);
+        assert bar.turn().weather == null : "a late forecast never lands on the next question";
+        assert BarView.size("8:48 AM") > BarView.size("It's snowy and 26°F right now.") && VoiceBar.rows(null, "weather.home").isEmpty();
     }
 
     /** Every look keeps inside its space, and a loud voice always stands taller than silence. */
