@@ -4,6 +4,13 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-25
+
+The first public release.
+
+### Added
+
+- An icon for Community Plugins and a picture for the skin picker.
 - The answer shows in large text, sized by its length. Tool use lines no longer show.
 - A question about the weather adds a forecast, by the hour or by the day.
-- First version: the Voice lines and Solid bar looks, with settings for place, size, colors, words and movement.
+- The Voice lines and Solid bar looks, with settings for place, size, colors, words and movement.

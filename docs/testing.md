@@ -16,6 +16,10 @@ python3 tools/test.py && python3 tools/build.py
 
 Set `JAVA_HOME` and `ANDROID_HOME`, and put `$JAVA_HOME/bin` on the `PATH`.
 
+## Kiosks in use
+
+Version 0.2.2 is in daily use on an Echo Show 8 in landscape and a 15.6" ApoloSign frame in portrait. 0.3.0 changes no code.
+
 ## Acceptance checklist
 
 On one landscape and one portrait kiosk:

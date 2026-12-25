@@ -42,6 +42,7 @@ Details and commands are in [testing.md](testing.md).
 
 - Versions are `major.minor.patch`. A release is a GitHub release built by the plugin template's workflow. Never attach files by hand.
 - The maintainer makes the repository public, publishes releases and submits to Community Plugins.
+- The first public release is 0.3.0.
 - The plugin ID `voice-bar` never changes after the first release.
 
 ## Environments

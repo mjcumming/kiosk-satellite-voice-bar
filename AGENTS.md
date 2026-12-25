@@ -25,7 +25,7 @@ in a commit of their own.
 export JAVA_HOME=~/.local/opt/jdk-21 ANDROID_HOME=~/Android/Sdk PATH=~/.local/opt/jdk-21/bin:$PATH
 python3 tools/test.py    # manifest and code agree, then the plugin against a pretend host
 python3 tools/build.py   # dist/voice-bar-<version>.zip
-python3 tools/make_icon.py   # only after changing the icon; needs Pillow
+python3 tools/make_icon.py   # only after changing the pictures; needs Pillow, and a font for the logo
 ```
 
 ## Project rules
