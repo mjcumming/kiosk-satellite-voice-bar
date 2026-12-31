@@ -4,6 +4,16 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-31
+
+### Added
+
+- **When the forecast is tapped** runs an action of your choice, such as **Stop the voice assistant**, which ends the spoken answer and any listening that follows.
+
+### Fixed
+
+- A tap closes the forecast as soon as it shows. Before, taps did nothing until the answer had gone.
+
 ## [0.4.0] - 2026-12-31
 
 ### Added

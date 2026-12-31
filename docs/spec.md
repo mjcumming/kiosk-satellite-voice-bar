@@ -8,7 +8,7 @@ A voice skin for Kiosk Satellite. When picked under Voice Satellite, Appearance,
 
 ## Architecture
 
-One Java plugin on SDK 1 with the capabilities `overlay`, `host.read`, `voice.skin`, `voice.text` and `ha`. `ha` is used for one thing: `weather.get_forecasts` on the entity picked for the weather card. It follows `voice.skin` all the time and the turn's other events only while its skin is picked. It draws one native overlay with `onTop(true)` and `touchable(false)`, so the bar shows over the screensaver and touches reach the kiosk. Only a weather card that stays after the answer takes touches, so that a tap can close it. Apart from that call to Home Assistant, nothing leaves the kiosk.
+One Java plugin on SDK 1 with the capabilities `overlay`, `host.read`, `voice.skin`, `voice.text` and `ha`. `ha` is used for one thing: `weather.get_forecasts` on the entity picked for the weather card. It follows `voice.skin` all the time and the turn's other events only while its skin is picked. It draws one native overlay with `onTop(true)` and `touchable(false)`, so the bar shows over the screensaver and touches reach the kiosk. Only a bar that shows a forecast takes touches, so that a tap can close it. Apart from that call to Home Assistant, nothing leaves the kiosk.
 
 `VoiceBar` follows the turn and places the overlay. `BarView` draws the card and the words. Each look is one class that implements `BarStyle`, so a new look needs its own file, a line in `BarStyle.named` and a choice under Style in the manifest.
 
@@ -32,7 +32,8 @@ With a weather entity picked, a question that has one of the weather words adds 
 
 - A question about today shows the weather now, today's high and low, and five times about three hours apart.
 - A question about another day, the weekend or the week shows five days.
-- With **Keep the weather card on screen** above 0, the forecast stays by itself for that many seconds after the answer has gone. It always has a card behind it then, takes the place set under Position, and closes on a tap or when the next turn starts.
+- With **Keep the weather card on screen** above 0, the forecast stays by itself for that many seconds after the answer has gone. It always has a card behind it then, takes the place set under Position, and closes when the next turn starts.
+- A tap closes the forecast from the moment it shows with the answer, and the answer goes with it. During the turn it also runs the action chosen under **When the forecast is tapped**. With **Stop the voice assistant**, that ends the spoken answer and any listening that would follow. A plugin can't end a turn by itself. Without an action, the kiosk finishes the turn with nothing on screen, and the bar comes back if it listens again.
 - A chance of rain or snow shows from 10%, if the entity has one.
 - A question that has one of the words that skip the card, or names another place after "in", "at" or "for", gets no card.
 
@@ -55,12 +56,14 @@ With a weather entity picked, a question that has one of the weather words adds 
 | Weather words | Words and phrases, separated by commas | English words for weather |
 | Words that skip the card | Words and phrases, separated by commas | None |
 | Keep the weather card on screen | 0 to 120 seconds after the answer | 0 |
+| When the forecast is tapped | Any action of Kiosk Satellite's action picker, run as well as closing the forecast | None |
 | Speed of movement | Still, Slow, Normal | Normal |
 
 Theme, Background, Text size, Reactive activity bar and the conversation switches come from Kiosk Satellite.
 
 ## Limitations
 
+- While a forecast shows with the screen dimmed, a tap anywhere closes it and doesn't reach the dashboard.
 - A plugin can read Kiosk Satellite's app theme but not the colors of a dashboard skin. To match a dashboard skin, its colors have to be entered under My colors.
 - The weather card needs **Show what you said** in Kiosk Satellite, because that setting decides whether a plugin gets the question. Turn off **Show the question** to keep it off the screen.
 - Telling another place from a time, as in "in Chicago" and "in the morning", works in English only. In other languages, list the places under Words that skip the card.

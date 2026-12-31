@@ -15,7 +15,7 @@ Kiosk Satellite comes with a good choice of skins, and you can set their theme, 
 - moving voice lines or a solid bar, in your own colors
 - what is behind it: a card, a dimmed screen or nothing
 
-Short answers get the largest text, so the time or a temperature reads at a glance. The bar shows over the screensaver too, and touches go through it to the dashboard.
+Short answers get the largest text, so the time or a temperature reads at a glance. The bar shows over the screensaver too, and touches go through it to the dashboard, except on a forecast, which a tap closes.
 
 Voice Bar is in daily use on an Echo Show 8 in landscape and a 15.6" ApoloSign frame in portrait.
 
@@ -53,7 +53,9 @@ Under Voice Satellite, Conversation, turn on **Show the answer** and set **Keep 
 
 For the weather card, also turn on **Show what you said** and pick a weather entity under **Weather card** in the plugin's settings. The plugin needs the question to know that it was about the weather. Turn off **Show the question** if you don't want to see it.
 
-The forecast goes away with the answer. To leave it up longer, set **Keep the weather card on screen** to a number of seconds. A tap on the card closes it.
+The forecast goes away with the answer. To leave it up longer, set **Keep the weather card on screen** to a number of seconds.
+
+A tap on the forecast closes it. To make the tap also end the spoken answer and any listening that follows, choose **Stop the voice assistant** under **When the forecast is tapped**.
 
 ## Settings
 

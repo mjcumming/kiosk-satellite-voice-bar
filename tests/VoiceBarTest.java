@@ -13,6 +13,8 @@ public final class VoiceBarTest {
         OverlaySpec shown;
         int shows, hides;
         public void executeCommand(String c, Map<String, Object> a, CommandCallback cb) { reads.put(c, cb); }
+        final List<String> actions = new ArrayList<>();
+        public void runAction(String s, CommandCallback cb) { actions.add(s); cb.onResult(false, null, "No action is chosen"); }
         public void subscribe(String e) { events.add(e); }
         public void unsubscribe(String e) { events.remove(e); }
         public void showOverlay(String k, OverlaySpec s, OverlayFactory f) { assert k.matches("[a-z][a-z0-9_]{0,39}"); shown = s; shows++; }
@@ -43,6 +45,7 @@ public final class VoiceBarTest {
         looks();
         weather();
         staying();
+        tapping();
         System.out.println("Voice Bar: all checks passed");
     }
 
@@ -196,6 +199,42 @@ public final class VoiceBarTest {
         askedWeather(bar, host);
         bar.stop();
         assert bar.turn().weather == null;
+    }
+
+    /** A tap closes the forecast during its turn too, and runs the chosen action once. */
+    static void tapping() {
+        VoiceBar bar = new VoiceBar();
+        Host host = picked(bar, map("weather", "weather.home", "weatherSeconds", 60));
+        bar.onEvent("ks.voice.overlay", map("overlay", "docked"));
+        bar.onEvent("ks.voice.text", map("command", "What time is it?", "answer", "8:48 AM"));
+        bar.tapped();
+        assert host.shown != null && !host.shown.touchable() && host.actions.isEmpty() : "other answers let touches through";
+        bar.onEvent("ks.voice.overlay", map("overlay", "hidden"));
+
+        askedWeather(bar, host);
+        assert host.shown.touchable() : "a tap works as soon as the answer is there";
+        bar.onEvent("ks.voice.state", map("state", "responding"));
+        bar.tapped();
+        bar.tapped();
+        assert host.shown == null && host.actions.equals(Collections.singletonList("tapAction"));
+        bar.onEvent("ks.voice.state", map("state", "idle"));
+        bar.onEvent("ks.voice.text", map("command", "What's the weather?", "answer", "It's 27 now."));
+        bar.onEvent("ks.voice.appearance", map("theme", "dark"));
+        assert host.shown == null && bar.turn().weather == null : "it stays away for the rest of the turn";
+        bar.onEvent("ks.voice.overlay", map("overlay", "hidden"));
+        assert host.shown == null : "a closed forecast is not kept";
+
+        askedWeather(bar, host);
+        bar.tapped();
+        bar.onEvent("ks.voice.text", map("command", "", "answer", ""));
+        bar.onEvent("ks.voice.state", map("state", "listening"));
+        assert host.shown != null && !host.shown.touchable() : "listening is never hidden";
+        bar.onEvent("ks.voice.overlay", map("overlay", "hidden"));
+
+        askedWeather(bar, host);
+        bar.onEvent("ks.voice.overlay", map("overlay", "hidden"));
+        bar.tapped();
+        assert host.shown == null && host.actions.size() == 2 : "after the turn there is nothing to end";
     }
 
     private static void askedWeather(VoiceBar bar, Host host) {
