@@ -30,6 +30,8 @@ final class BarView extends FrameLayout {
     private final TextView word, said, answer;
     private final LinearLayout weather;
     private final int width;
+    /** A forecast left by itself always gets a card, so it can be read over anything. */
+    private final boolean card;
     private Weather drawnWeather;
     private KsTheme theme;
 
@@ -41,7 +43,7 @@ final class BarView extends FrameLayout {
         this.turn = turn;
         this.level = level;
         int screen = context.getResources().getDisplayMetrics().widthPixels;
-        boolean card = "Card".equals(options.behind);
+        card = "Card".equals(options.behind) || turn.get().weatherOnly;
         int side = theme.px(card ? 28 : 0);
         // A narrow setting on a small screen still leaves room for the words.
         width = Math.min(screen - 2 * side, Math.max(Math.round(screen * options.width) - 2 * side, theme.px(160)));
@@ -93,27 +95,28 @@ final class BarView extends FrameLayout {
         VoiceBar.Turn now = turn.get();
         boolean dark = "dark".equals(now.theme) || !"light".equals(now.theme) && theme.isDark();
         boolean own = options.ownColors();
-        int ink = own ? options.text : dark || dim >= 0.5f && !"Card".equals(options.behind) ? 0xFFE8EAED : 0xFF212327;
+        int ink = own ? options.text : dark || dim >= 0.5f && !card ? 0xFFE8EAED : 0xFF212327;
         int back = own ? options.card : dark ? 0xFF2A2B2F : 0xFFFFFFFF;
         setBackgroundColor(Color.argb(Math.round(255 * dim), 0, 0, 0));
-        if ("Card".equals(options.behind)) {
-            GradientDrawable card = new GradientDrawable();
-            card.setColor(back);
-            card.setCornerRadius(theme.px(theme.radiusCard()));
-            card.setStroke(Math.max(1, theme.px(1)), ink & 0xFFFFFF | 0x55000000);
-            column.setBackground(card);
+        if (card) {
+            GradientDrawable shape = new GradientDrawable();
+            shape.setColor(back);
+            shape.setCornerRadius(theme.px(theme.radiusCard()));
+            shape.setStroke(Math.max(1, theme.px(1)), ink & 0xFFFFFF | 0x55000000);
+            column.setBackground(shape);
         }
-        show(word, now.word(options), 22 * now.textScale, 600, ink);
+        bar.setVisibility(now.weatherOnly ? GONE : VISIBLE);
+        show(word, now.weatherOnly ? "" : now.word(options), 22 * now.textScale, 600, ink);
         // The question stays off until its answer is there, so the state word keeps its place.
-        show(said, options.question && !now.answer.isEmpty() ? now.command : "", 18 * now.textScale, 400, ink & 0xFFFFFF | 0xBF000000);
-        show(answer, now.answer, size(now.answer) * now.textScale, 500, ink);
+        show(said, options.question && !now.weatherOnly && !now.answer.isEmpty() ? now.command : "", 18 * now.textScale, 400, ink & 0xFFFFFF | 0xBF000000);
+        show(answer, now.weatherOnly ? "" : now.answer, size(now.answer) * now.textScale, 500, ink);
         // With an answer to read, the bar steps back.
         int tall = theme.px(now.answer.isEmpty() ? options.thickness : Math.max(6, options.thickness / 2f));
         if (bar.getLayoutParams().height != tall) {
             bar.getLayoutParams().height = tall;
             bar.requestLayout();
         }
-        weather(now.answer.isEmpty() ? null : now.weather, ink, now.textScale);
+        weather(now.answer.isEmpty() && !now.weatherOnly ? null : now.weather, ink, now.textScale);
         bar.frame.colors = own ? options.bar : "Kiosk theme".equals(options.colors)
                 ? new int[] {theme.color("primary"), theme.color("tertiary")} : Options.ORIGINAL;
         bar.invalidate();

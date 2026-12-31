@@ -42,6 +42,7 @@ public final class VoiceBarTest {
         settings();
         looks();
         weather();
+        staying();
         System.out.println("Voice Bar: all checks passed");
     }
 
@@ -151,6 +152,59 @@ public final class VoiceBarTest {
         late.onResult(true, map("response", map("weather.home", map("forecast", daily))), null);
         assert bar.turn().weather == null : "a late forecast never lands on the next question";
         assert BarView.size("8:48 AM") > BarView.size("It's snowy and 26°F right now.") && VoiceBar.rows(null, "weather.home").isEmpty();
+    }
+
+    /** After its turn the weather card stays by itself until its time is up, a tap or the next turn. */
+    static void staying() {
+        VoiceBar bar = new VoiceBar();
+        Host host = picked(bar, map("weather", "weather.home", "weatherSeconds", 60, "behind", "Dim the screen"));
+        askedWeather(bar, host);
+        bar.onEvent("ks.voice.text", map("command", "", "answer", ""));
+        bar.onEvent("ks.voice.overlay", map("overlay", "hidden"));
+        assert host.shown != null && host.shown.touchable() && host.shown.width() == OverlaySpec.WRAP;
+        assert bar.turn().weatherOnly && bar.turn().weather != null : "the words are gone, the forecast stays";
+        int shows = host.shows;
+        bar.onEvent("ks.voice.overlay", map("overlay", "hidden"));
+        assert host.shown != null && host.shows == shows;
+        bar.closeWeather();
+        assert host.shown == null && bar.turn().weather == null && !bar.turn().weatherOnly;
+
+        askedWeather(bar, host);
+        bar.onEvent("ks.voice.overlay", map("overlay", "hidden"));
+        bar.onEvent("ks.voice.overlay", map("overlay", "docked"));
+        assert host.shown != null && !host.shown.touchable() && bar.turn().weather == null && !bar.turn().weatherOnly : "a new turn starts clean";
+        bar.onEvent("ks.voice.overlay", map("overlay", "hidden"));
+        assert host.shown == null : "without a forecast nothing stays";
+
+        askedWeather(bar, host);
+        bar.onEvent("ks.voice.overlay", map("overlay", "hidden"));
+        bar.onEvent("ks.voice.skin", map("selected", false));
+        assert host.shown == null : "another skin takes the card away";
+        bar.onEvent("ks.voice.skin", map("selected", true));
+
+        bar.configure(map("weather", "weather.home", "weatherSeconds", 1));
+        askedWeather(bar, host);
+        bar.onEvent("ks.voice.overlay", map("overlay", "hidden"));
+        assert host.shown != null;
+        try { Thread.sleep(1500); } catch (InterruptedException stop) { throw new AssertionError(stop); }
+        synchronized (bar) { assert host.shown == null : "its time is up"; }
+
+        bar.configure(map("weather", "weather.home"));
+        askedWeather(bar, host);
+        bar.onEvent("ks.voice.overlay", map("overlay", "hidden"));
+        assert host.shown == null : "0 closes it with the answer";
+        askedWeather(bar, host);
+        bar.stop();
+        assert bar.turn().weather == null;
+    }
+
+    private static void askedWeather(VoiceBar bar, Host host) {
+        bar.onEvent("ks.voice.overlay", map("overlay", "docked"));
+        bar.onEvent("ks.voice.text", map("command", "What's the weather?", "answer", ""));
+        host.reads.get("getHaEntityState").onResult(true, map("status", "available", "state", "fog", "attributes", map("temperature", 27)), null);
+        host.forecasts.get("daily").onResult(true, map("response", map("weather.home", map("forecast", Collections.emptyList()))), null);
+        assert bar.turn().weather != null && host.shown != null && !host.shown.touchable();
+        bar.onEvent("ks.voice.text", map("command", "What's the weather?", "answer", "It's 27 now."));
     }
 
     /** Every look keeps inside its space, and a loud voice always stands taller than silence. */

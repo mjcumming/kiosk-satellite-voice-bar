@@ -53,6 +53,8 @@ Under Voice Satellite, Conversation, turn on **Show the answer** and set **Keep 
 
 For the weather card, also turn on **Show what you said** and pick a weather entity under **Weather card** in the plugin's settings. The plugin needs the question to know that it was about the weather. Turn off **Show the question** if you don't want to see it.
 
+The forecast goes away with the answer. To leave it up longer, set **Keep the weather card on screen** to a number of seconds. A tap on the card closes it.
+
 ## Settings
 
 Choose a look, what sits behind it, its position, width, thickness, speed and colors. The [specification](docs/spec.md#settings) lists every setting with its default. A width of about 85% suits a portrait screen.

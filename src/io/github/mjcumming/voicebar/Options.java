@@ -37,6 +37,8 @@ final class Options {
     final String weather;
     final List<String> weatherWords;
     final List<String> noCardWords;
+    /** How long the weather card stays after the answer has gone, in seconds. */
+    final int weatherSeconds;
     final int text;
 
     Options(Map<String, Object> from) {
@@ -59,6 +61,7 @@ final class Options {
         weather = entity.startsWith("weather.") ? entity : "";
         weatherWords = phrases(text(from, "weatherWords", WEATHER_WORDS));
         noCardWords = phrases(text(from, "noCardWords", ""));
+        weatherSeconds = number(from, "weatherSeconds", 0, 0, 120);
         card = color(from.get("card"), 0xFF1A2133);
         text = color(from.get("text"), 0xFFF5F0E6);
     }

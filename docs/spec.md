@@ -8,7 +8,7 @@ A voice skin for Kiosk Satellite. When picked under Voice Satellite, Appearance,
 
 ## Architecture
 
-One Java plugin on SDK 1 with the capabilities `overlay`, `host.read`, `voice.skin`, `voice.text` and `ha`. `ha` is used for one thing: `weather.get_forecasts` on the entity picked for the weather card. It follows `voice.skin` all the time and the turn's other events only while its skin is picked. It draws one native overlay with `onTop(true)` and `touchable(false)`, so the bar shows over the screensaver and touches reach the kiosk. Apart from that call to Home Assistant, nothing leaves the kiosk.
+One Java plugin on SDK 1 with the capabilities `overlay`, `host.read`, `voice.skin`, `voice.text` and `ha`. `ha` is used for one thing: `weather.get_forecasts` on the entity picked for the weather card. It follows `voice.skin` all the time and the turn's other events only while its skin is picked. It draws one native overlay with `onTop(true)` and `touchable(false)`, so the bar shows over the screensaver and touches reach the kiosk. Only a weather card that stays after the answer takes touches, so that a tap can close it. Apart from that call to Home Assistant, nothing leaves the kiosk.
 
 `VoiceBar` follows the turn and places the overlay. `BarView` draws the card and the words. Each look is one class that implements `BarStyle`, so a new look needs its own file, a line in `BarStyle.named` and a choice under Style in the manifest.
 
@@ -32,6 +32,7 @@ With a weather entity picked, a question that has one of the weather words adds 
 
 - A question about today shows the weather now, today's high and low, and five times about three hours apart.
 - A question about another day, the weekend or the week shows five days.
+- With **Keep the weather card on screen** above 0, the forecast stays by itself for that many seconds after the answer has gone. It always has a card behind it then, takes the place set under Position, and closes on a tap or when the next turn starts.
 - A chance of rain or snow shows from 10%, if the entity has one.
 - A question that has one of the words that skip the card, or names another place after "in", "at" or "for", gets no card.
 
@@ -53,6 +54,7 @@ With a weather entity picked, a question that has one of the weather words adds 
 | Weather card | A weather entity, or none | None |
 | Weather words | Words and phrases, separated by commas | English words for weather |
 | Words that skip the card | Words and phrases, separated by commas | None |
+| Keep the weather card on screen | 0 to 120 seconds after the answer | 0 |
 | Speed of movement | Still, Slow, Normal | Normal |
 
 Theme, Background, Text size, Reactive activity bar and the conversation switches come from Kiosk Satellite.

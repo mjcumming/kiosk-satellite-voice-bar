@@ -4,6 +4,12 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-31
+
+### Added
+
+- **Keep the weather card on screen** leaves the forecast up for a while after the answer. A tap closes it.
+
 ## [0.3.0] - 2026-12-25
 
 The first public release.

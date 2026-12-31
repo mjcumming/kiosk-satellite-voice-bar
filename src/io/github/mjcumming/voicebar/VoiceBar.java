@@ -9,6 +9,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Timer;
+import java.util.TimerTask;
 import me.jxl.kiosk.plugins.KioskPlugin;
 import me.jxl.kiosk.plugins.KsTheme;
 import me.jxl.kiosk.plugins.OverlayFactory;
@@ -39,6 +41,8 @@ public final class VoiceBar implements KioskPlugin {
     private volatile float level;
     /** Counts questions, so a forecast that arrives after the next one is dropped. */
     private int asking;
+    /** Runs while the weather card stays on after its turn, or null. */
+    private Timer staying;
     /** Whether the kiosk shows 24-hour time. Read when a view is made. */
     private volatile boolean clock24;
 
@@ -48,6 +52,8 @@ public final class VoiceBar implements KioskPlugin {
         Float background;
         float textScale = 1;
         boolean reactive = true;
+        /** The turn is over and only its weather card is left. */
+        boolean weatherOnly;
         Weather weather;
 
         Turn copy() {
@@ -103,7 +109,10 @@ public final class VoiceBar implements KioskPlugin {
                 break;
             case "ks.voice.overlay":
                 overlayHeard = true;
+                String before = overlay;
                 overlay = String.valueOf(payload.get("overlay"));
+                // The last question's forecast has no place in a new turn.
+                if (!shows(before) && shows(overlay)) forgetWeather();
                 break;
             case "ks.voice.state":
                 stateHeard = true;
@@ -128,6 +137,7 @@ public final class VoiceBar implements KioskPlugin {
 
     @Override public synchronized void stop() {
         host = null;
+        stopStaying();
         session++;
         asking++;
         selected = selectedHeard = following = appearanceHeard = stateHeard = overlayHeard = textHeard = false;
@@ -184,7 +194,8 @@ public final class VoiceBar implements KioskPlugin {
         Turn next = turn.copy();
         next.command = from.get("command") instanceof String ? (String) from.get("command") : "";
         next.answer = from.get("answer") instanceof String ? (String) from.get("answer") : "";
-        boolean asked = !next.command.equals(turn.command);
+        // The words are cleared when the turn ends. The card may stay longer than they do.
+        boolean asked = !next.command.isEmpty() && !next.command.equals(turn.command);
         if (asked) next.weather = null;
         turn = next;
         if (asked) askWeather(next.command);
@@ -265,11 +276,60 @@ public final class VoiceBar implements KioskPlugin {
         return "Dim the screen".equals(options.behind) ? DIM : 0;
     }
 
+    private static boolean shows(String overlay) { return "full".equals(overlay) || "docked".equals(overlay); }
+
+    private void forgetWeather() {
+        asking++;
+        stopStaying();
+        Turn next = turn.copy();
+        next.weather = null;
+        next.command = "";
+        next.weatherOnly = false;
+        turn = next;
+    }
+
+    /** Leaves the weather card on screen by itself, where a tap closes it. */
+    private void stay() {
+        Turn next = turn.copy();
+        next.weatherOnly = true;
+        turn = next;
+        final Timer timer = staying = new Timer("voice-bar-weather", true);
+        timer.schedule(new TimerTask() {
+            @Override public void run() {
+                synchronized (VoiceBar.this) {
+                    if (staying == timer) closeWeather();
+                }
+            }
+        }, options.weatherSeconds * 1000L);
+        drawn = "weather";
+        host.showOverlay(KEY, spec(options, false, 0, false).touchable(true), new Factory(options, 0));
+    }
+
+    private void stopStaying() {
+        if (staying != null) staying.cancel();
+        staying = null;
+    }
+
+    /** Closes a card that stayed after its turn. */
+    synchronized void closeWeather() {
+        if (staying == null || host == null) return;
+        forgetWeather();
+        update(false);
+    }
+
     /** Shows, replaces or hides the overlay so it matches what is wanted. */
     private void update(boolean rebuild) {
         if (host == null) return;
-        boolean show = selected && ("full".equals(overlay) || "docked".equals(overlay));
+        boolean show = selected && shows(overlay);
         if (!show) {
+            if (selected && !rebuild) {
+                if (staying != null) return;
+                if (drawn != null && turn.weather != null && options.weatherSeconds > 0) {
+                    stay();
+                    return;
+                }
+            }
+            if (staying != null) forgetWeather();
             if (drawn != null) host.hideOverlay(KEY);
             drawn = null;
             level = 0;
@@ -312,6 +372,7 @@ public final class VoiceBar implements KioskPlugin {
         @Override public View create(Context context, KsTheme theme) {
             BarView next = new BarView(context, theme, made, dim, () -> turn, () -> level);
             view = next;
+            if (turn.weatherOnly) next.setOnClickListener(tapped -> closeWeather());
             clock24 = DateFormat.is24HourFormat(context);
             return next;
         }
